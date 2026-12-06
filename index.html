@@ -1271,9 +1271,12 @@ function learnEat(t){
   const items=(t.items&&t.items.length)?t.items:(t.dish?[{n:t.dish,q:1,p:t.amt}]:[]);
   if(!t.rest&&!items.length)return;const d=eatDB();let r=null;
   if(t.rest){r=d.rests.find(x=>x.name===t.rest);if(!r){r={id:uid(),name:t.rest,dishes:[]};d.rests.push(r);}}
+  if(r&&+t.svc>0)r.svc=+t.svc;
   items.forEach(it=>{const L=r?r.dishes:d.gen;let x=L.find(y=>y.n===it.n);if(!x){x={n:it.n,p:0};L.push(x);}if(it.p>0)x.p=it.p;});
 }
 const itemsTotal=a=>(a||[]).reduce((s,x)=>s+(+x.q||0)*(+x.p||0),0);
+const svcFee=()=>{const p=+F.svc||0;return p>0?Math.round(itemsTotal(F.items)*p/100):0;};
+const foodTotal=()=>itemsTotal(F.items)+svcFee();
 const dishSummary=a=>(a||[]).map(x=>x.n+(x.q>1?'×'+x.q:'')).join('、');
 let DISHIMG={},dishImgLoaded=false;
 async function loadDishImgs(){
@@ -1297,7 +1300,8 @@ function foodCard(){
   const it=(F.items||[]).map(x=>{const im=dishImgOf(x.n);return `<div class="fc-r">${im?`<span class="fc-img" style="background-image:url('${im}')"></span>`:''}<span class="fc-n">${esc(x.n)}</span><span class="fc-q">×${x.q}</span><span class="fc-p">${money(x.p)}</span><span class="fc-s">${money(x.q*x.p)}</span></div>`;}).join('');
   return `<div class="fcard" data-p="dish"><div class="fc-h"><span>餐廳</span><b>${F.rest?esc(F.rest):'未填寫'}</b></div>
   <div class="fc-t">餐點明細</div>${it||'<div class="fc-r" style="color:var(--sub)">尚未加入餐點</div>'}
-  <div class="fc-f"><span>金額</span><b>${money(itemsTotal(F.items))}</b></div></div>`;
+  ${svcFee()?`<div class="fc-r"><span class="fc-n">服務費 ${+F.svc}%</span><span class="fc-s">${money(svcFee())}</span></div>`:''}
+  <div class="fc-f"><span>金額</span><b>${money(foodTotal())}</b></div></div>`;
 }
 /* ---------- 收入：薪資明細 ---------- */
 const salDB=()=>(S.sal=S.sal||{srcs:[],gen:[]});
@@ -1511,12 +1515,12 @@ function transitSheet(){
 function fixFood(){
   if(!isFood())return;F.items=F.items||[];
   if(!F.items.length&&calc(F.amt)>0)F.items=[{n:F.dish||'餐點',q:1,p:calc(F.amt)}];
-  F.dish=dishSummary(F.items);const t=itemsTotal(F.items);F.amt=t>0?String(Math.round(t*100)/100):'';
+  F.dish=dishSummary(F.items);const t=foodTotal();F.amt=t>0?String(Math.round(t*100)/100):'';
 }
 async function dishSheet(){
   const d=eatDB();F.items=F.items||[];const imgs={};
   for(const m of dishList()){if(m.img){try{imgs[m.img]=await idb.get(m.img);}catch(e){}}}
-  const sync=()=>{F.dish=dishSummary(F.items);const t=itemsTotal(F.items);F.amt=t>0?String(Math.round(t*100)/100):'';pageDraw();};
+  const sync=()=>{F.dish=dishSummary(F.items);const t=foodTotal();F.amt=t>0?String(Math.round(t*100)/100):'';pageDraw();};
   const rank=(n,k)=>n.toLowerCase().startsWith(k)?0:1;
   // 菜單列：這間餐廳登記過的菜單 + 這筆已選但不在菜單內的餐點
   const rowsOf=q=>{const k=q.trim().toLowerCase(),L=dishList();
@@ -1534,21 +1538,29 @@ async function dishSheet(){
   sheet(`<h3>餐點明細</h3>
     <div class="frow"><span>餐廳：</span><input id="restin" class="eatin" placeholder="輸入餐廳名稱" autocomplete="off" value="${esc(F.rest)}"></div>
     <div id="restl">${restHtml('')}</div>
+    <div class="frow"><span>服務費：</span><label class="tg"><input type="checkbox" id="svcon" ${+F.svc>0?'checked':''}><i></i></label><input id="svcp" class="eatin" style="max-width:80px;${+F.svc>0?'':'display:none'}" inputmode="decimal" placeholder="10" value="${+F.svc>0?+F.svc:''}"><span id="svcu" style="${+F.svc>0?'':'display:none'}">%</span></div>
     <div class="fc-t" style="margin:10px 0 2px">菜單（點 ＋ 選擇數量，價錢可直接修改）</div>
     <div id="menul">${menuHtml('')}</div>
-    <div class="tot">總計 <b id="otot">${money(itemsTotal(F.items))}</b></div>
+    <div class="tot" id="svcl" style="font-size:14px;color:var(--sub)">${svcFee()?'小計 '+money(itemsTotal(F.items))+'　服務費 '+money(svcFee()):''}</div>
+    <div class="tot">總計 <b id="otot">${money(foodTotal())}</b></div>
     <div class="fc-t" style="margin:6px 0 0">新增菜單項目</div>
     <div class="frow"><span>餐點：</span><input id="eatin" class="eatin" placeholder="輸入餐點名稱" autocomplete="off"></div>
     <div class="frow"><span>價錢：</span><input id="newp" class="eatin" inputmode="decimal" placeholder="輸入價錢" autocomplete="off"></div>
     <button class="btn ghost" data-k="addm">＋ 加入菜單並選取</button>
     <button class="btn" data-k="ok">完成</button><button class="btn ghost" data-k="clr">清空已選</button>`,el=>{
     const inp=el.querySelector('#eatin'),np=el.querySelector('#newp'),ml=el.querySelector('#menul'),rin=el.querySelector('#restin'),rl=el.querySelector('#restl');let down=null;
-    const total=()=>{el.querySelector('#otot').textContent=money(itemsTotal(F.items));};
+    const total=()=>{el.querySelector('#otot').textContent=money(foodTotal());el.querySelector('#svcl').textContent=svcFee()?'小計 '+money(itemsTotal(F.items))+'　服務費 '+money(svcFee()):'';};
+    const svon=el.querySelector('#svcon'),svp=el.querySelector('#svcp'),svu=el.querySelector('#svcu');
+    const svShow=()=>{const on=+F.svc>0||svon.checked;svp.style.display=svu.style.display=on?'':'none';};
+    const svSave=()=>{const r0=d.rests.find(x=>x.name===F.rest);if(r0){if(+F.svc>0)r0.svc=+F.svc;else delete r0.svc;save();}};
+    const svLoad=()=>{const r0=d.rests.find(x=>x.name===F.rest);F.svc=r0&&r0.svc?r0.svc:0;svon.checked=F.svc>0;svp.value=F.svc>0?F.svc:'';svShow();};
+    svon.addEventListener('change',()=>{if(svon.checked){F.svc=+svp.value>0?+svp.value:10;svp.value=F.svc;}else{F.svc=0;}svShow();svSave();redraw();});
+    svp.addEventListener('input',()=>{F.svc=Math.max(0,Math.min(100,parseFloat(svp.value)||0));svSave();redraw();});
     const redraw=()=>{ml.innerHTML=menuHtml(inp.value);total();rl.innerHTML=restHtml(rin.value);sync();};
     const nm=t=>decodeURIComponent(t.dataset.n);
     const commitRest=()=>{const v=rin.value.trim();if(v===F.rest)return;
       if(v&&!d.rests.some(r=>r.name===v)){d.rests.push({id:uid(),name:v,dishes:[]});save();}
-      F.rest=v;redraw();};
+      F.rest=v;svLoad();redraw();};
     const commitNew=()=>{const v=inp.value.trim();if(!v)return false;const p=parseFloat(np.value)||0,L=dishList();let m=L.find(x=>x.n===v);
       if(!m){m={n:v,p};L.push(m);}else if(p)m.p=p;
       save();const o=F.items.find(x=>x.n===v);if(o){o.q++;if(p)o.p=p;}else F.items.push({n:v,q:1,p:m.p||0});
@@ -1580,7 +1592,7 @@ async function dishSheet(){
       else if(k==='minc'){const n=nm(t),o=F.items.find(x=>x.n===n);if(o)o.q++;else{const m=dishList().find(x=>x.n===n);F.items.push({n,q:1,p:m?m.p||0:0});}redraw();}
       else if(k==='mdec'){const n=nm(t),o=F.items.find(x=>x.n===n);if(o){if(o.q>1)o.q--;else F.items=F.items.filter(x=>x!==o);}redraw();}
       else if(k==='mdel'){const n=nm(t);if(!confirm('從菜單刪除「'+n+'」？（已記的帳不受影響）'))return;const L=dishList(),j=L.findIndex(x=>x.n===n);if(j>=0){if(L[j].img){try{idb.del(L[j].img);}catch(e){}delete DISHIMG[L[j].img];}L.splice(j,1);}F.items=F.items.filter(x=>x.n!==n);save();redraw();}
-      else if(k==='prest'){F.rest=d.rests[i].name;rin.value=F.rest;redraw();}
+      else if(k==='prest'){F.rest=d.rests[i].name;rin.value=F.rest;svLoad();redraw();}
       else if(k==='delr'){ev.stopPropagation();const n=d.rests[i].name;if(!confirm('從清單刪除餐廳「'+n+'」？（已記的帳不受影響）'))return;d.rests.splice(i,1);if(F.rest===n){F.rest='';rin.value='';}save();redraw();}
     };
   });
@@ -1681,7 +1693,7 @@ async function saveForm(again){
   if(isTransit()){t.vehicle=F.vehicle||'';t.legs=F.legs.filter(x=>x.f||x.t||x.p).map(x=>({...x}));t.lsum=legSummary(t.legs);learnTransit(t);}
   if(isTrip()){if(F.pay&&F.pay!==F.date)t.pay=F.pay;t.place=F.place||'';t.titems=F.titems.filter(x=>x.n).map(x=>({...x}));t.tsum=dishSummary(t.titems);learnTrip(t);}
   if(isSal()){t.src=F.src||'';t.sitems=F.sitems.filter(x=>x.n).map(x=>({n:x.n,a:x.a}));learnSal(t);}
-  if(isFood()){t.meal=F.meal||'';t.rest=F.rest||'';t.dish=dishSummary(F.items)||F.dish||'';t.items=F.items.filter(x=>x.n).map(x=>({...x}));learnEat(t);}
+  if(isFood()){t.meal=F.meal||'';t.rest=F.rest||'';t.dish=dishSummary(F.items)||F.dish||'';t.items=F.items.filter(x=>x.n).map(x=>({...x}));if(+F.svc>0)t.svc=+F.svc;else delete t.svc;learnEat(t);}
   try{for(const p of F.ph)if(p.n&&p.url)await idb.put(p.id,p.url);for(const id of F.delPh)await idb.del(id);}catch(e){alert('照片儲存失敗，這筆記錄仍會儲存');t.photos=[];}
   if(old)S.tx[S.tx.findIndex(x=>x.id===t.id)]=t;else S.tx.push(t);
   if(!F.id&&F.rep){S.recurring.push({id:uid(),book:t.book,type:t.type,name:t.note,amt,cat:t.cat,acc:t.acc,to:t.to,fee:t.fee||0,member:t.member||'',tags:[...t.tags],rule:F.rep,start:F.date,end:'',byCount:false,count:0,adj:'none',n:1});runRecurring();}
