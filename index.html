@@ -223,6 +223,7 @@ label>input,label>select{flex:1;max-width:62%;text-align:right;border:0;backgrou
 .tg input:checked+i{background:#34c759}.tg input:checked+i::after{transform:translateX(20px)}
 .pr:has(.tg){justify-content:space-between}
 .xr .pin{font-size:16px}.xdel{background:none;border:0;color:var(--sub);font-size:16px;padding:4px 6px}
+.ptsh{padding:4px 16px 10px;font-size:13px;color:var(--sub)}
 .delrow{color:var(--exp);text-align:center;padding:14px;margin-top:14px;background:var(--card);font-size:17px}
 .ip{display:grid;place-items:center;padding:18px}.ip .ai{width:64px;height:64px;font-size:32px}
 .igrid{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;padding:12px 14px}
@@ -404,7 +405,7 @@ function balances(upTo){
   const m={};S.accounts.forEach(a=>m[a.id]=+a.init||0);
   S.tx.forEach(t=>{
     if(upTo&&(t.pay&&t.type==='e'?t.pay:t.date)>upTo)return;
-    if(t.type==='e'){if(t.acc in m)m[t.acc]-=t.amt;}
+    if(t.type==='e'){if(t.acc in m)m[t.acc]-=t.amt;if(t.pts&&t.pts.a in m)m[t.pts.a]-=t.pts.n;}
     else if(t.type==='i'){if(t.acc in m)m[t.acc]+=t.amt;}
     else{if(t.acc in m)m[t.acc]-=t.amt+(t.fee||0);if(t.to in m)m[t.to]+=t.amt;}
   });
@@ -829,9 +830,10 @@ const netSum=up=>{const b=balances(up);return S.accounts.reduce((s,a)=>a.noNet?s
 function accEv(aid){
   const a=S.accounts.find(x=>x.id===aid);let bal=+a.init||0;const ev=[];
   const ed=t=>(t.type==='e'&&t.pay)||t.date;
-  S.tx.filter(t=>t.acc===aid||t.to===aid).sort((x,y)=>ed(x).localeCompare(ed(y))||(x.ts||0)-(y.ts||0)).forEach(t=>{
+  S.tx.filter(t=>t.acc===aid||t.to===aid||(t.pts&&t.pts.a===aid)).sort((x,y)=>ed(x).localeCompare(ed(y))||(x.ts||0)-(y.ts||0)).forEach(t=>{
     const e={t,d:ed(t),inc:0,exp:0,tin:0,tout:0};
-    if(t.type==='e'&&t.acc===aid)e.exp=t.amt;
+    if(t.pts&&t.pts.a===aid&&t.acc!==aid){e.exp=t.pts.n;e.t=Object.assign({},t,{amt:t.pts.n,note:'點數折抵'+(t.note?' '+t.note:'')});}
+    else if(t.type==='e'&&t.acc===aid)e.exp=t.amt;
     else if(t.type==='i'&&t.acc===aid)e.inc=t.amt;
     else if(t.type==='t'){if(t.acc===aid)e.tout=t.amt+(t.fee||0);if(t.to===aid)e.tin=t.amt;}
     else return;
@@ -1239,6 +1241,7 @@ function kpress(k){F[F.kt]=kapply(String(F[F.kt]||''),k);updVals();}
 function updVals(){
   const a=document.getElementById('v-amt'),b=document.getElementById('v-fee');
   if(a){a.textContent=F.amt?fmtAmt(F.amt):'輸入金額';a.classList.toggle('ph',!F.amt);}
+  const ph=document.getElementById('ptsh');if(ph)ph.textContent=ptsHint();
   if(b){b.textContent=F.fee?fmtAmt(F.fee):'0';b.classList.toggle('ph',!F.fee);}
 }
 function openForm(init){
@@ -1263,6 +1266,14 @@ function tripRows(){
   const d=new Date((F.pay||F.date)+'T00:00:00');
   return `<label class="pr paydt"><span class="pi">📅</span><span class="pl">支出日期</span><span class="pv">${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日週${W[d.getDay()]}</span><input type="date" data-pf="paydate" value="${F.pay||F.date}"></label>`;
 }
+/* ---------- 台新信用卡：點數折抵（每筆最多30%，小數無條件捨去） ---------- */
+const isTS=()=>{if(!F||F.mode==='rec'||F.type!=='e')return false;const a=S.accounts.find(x=>x.id===F.acc);return !!(a&&a.type==='credit'&&/台新/.test(a.name));};
+const ptsAcc=()=>{const L=S.accounts.filter(x=>x.type==='points'&&!x.off);return L.find(x=>/台新/.test(x.name))||L[0]||null;};
+const ptsMax=()=>Math.floor((calc(F.amt)||0)*0.3);
+const ptsUse=()=>isTS()&&ptsAcc()?Math.max(0,Math.min(Math.floor(+F.pts||0),ptsMax())):0;
+const ptsHint=()=>{const pa=ptsAcc();if(!pa)return '尚未建立點數帳戶（帳戶類型選「點數」）';const m=ptsMax(),u=ptsUse();
+  return `最多可折抵 ${m} 點（30%）｜點數帳戶：${pa.name}${u?`｜折抵後刷卡 ${money((calc(F.amt)||0)-u)}`:''}`;};
+const ptsRows=()=>!isTS()?'':`<div class="pr"><span class="pi">🎯</span><span class="pl">點數折抵</span><input class="pin" data-pf="pts" inputmode="numeric" placeholder="0" value="${+F.pts>0?+F.pts:''}"></div><div class="ptsh" id="ptsh">${esc(ptsHint())}</div>`;
 function foodRows(){
   if(!isFood())return '';
   return `<div class="pr meals"><span class="pi">🕘</span><span class="pl">餐別</span>${MEALS.map(m=>`<button class="mchip ${F.meal===m?'on':''}" data-p="meal" data-v="${m}">${m}</button>`).join('')}</div>`;
@@ -1648,7 +1659,7 @@ function pageDraw(){
     ${amtRow('🪙','金額','v-amt','amt','amt')}
     ${F.type==='t'
       ? row('🏦','轉出帳戶',esc(accName(F.acc)),'acc')+row('🏦','轉入帳戶',esc(accName(F.to)),'to')+amtRow('💸','手續費','v-fee','fee','fee')
-      : row(c?c.icon:'❓','類別',esc(c?c.name:'未分類'),'cat',bl!==null?'預算餘額:'+money(bl):'')+row('💳','帳戶',esc(accName(F.acc)),'acc')+row('👤','成員',esc(F.member||'自己'),'member')+foodRows()+tripRows()}
+      : row(c?c.icon:'❓','類別',esc(c?c.name:'未分類'),'cat',bl!==null?'預算餘額:'+money(bl):'')+row('💳','帳戶',esc(accName(F.acc)),'acc')+row('👤','成員',esc(F.member||'自己'),'member')+ptsRows()+foodRows()+tripRows()}
     <div style="height:14px"></div>
     <div class="pr d" data-p="tags"><span class="pl" style="${F.tags.length?'color:var(--tx)':''}">${F.tags.length?F.tags.map(x=>'#'+esc(x)).join(' '):'標籤'}</span><span class="pi">🏷️</span></div>
     <div class="pr d" data-p="photo"><span class="pl">收據照片最多3張</span><span class="pi">📷</span></div>
@@ -1683,13 +1694,14 @@ function pickPhoto(cam){
   i.click();
 }
 async function saveForm(again){
-  const amt=calc(F.amt);
-  if(!(amt>0))return alert('請輸入金額');
+  const amt0=calc(F.amt),pu=ptsUse(),amt=amt0-pu;
+  if(!(amt0>0))return alert('請輸入金額');
   if(!F.date)return alert('請選擇日期');
   if(F.type==='t'&&(!F.to||F.to===F.acc))return alert('轉出與轉入帳戶不能相同');
   const old=F.id?S.tx.find(t=>t.id===F.id):null;
   const t={id:F.id||uid(),ts:old?.ts||Date.now(),book:old?.book||S.cur,type:F.type,amt,cat:F.type==='t'?'':F.cat,acc:F.acc,to:F.type==='t'?F.to:'',fee:F.type==='t'?calc(F.fee):0,date:F.date,note:String(F.note).trim(),member:F.type==='t'?'':F.member,tags:[...F.tags],photos:F.ph.map(p=>p.id)};
   delete t.pay;
+  if(pu>0)t.pts={a:ptsAcc().id,n:pu,o:amt0};
   if(isTransit()){t.vehicle=F.vehicle||'';t.legs=F.legs.filter(x=>x.f||x.t||x.p).map(x=>({...x}));t.lsum=legSummary(t.legs);learnTransit(t);}
   if(isTrip()){if(F.pay&&F.pay!==F.date)t.pay=F.pay;t.place=F.place||'';t.titems=F.titems.filter(x=>x.n).map(x=>({...x}));t.tsum=dishSummary(t.titems);learnTrip(t);}
   if(isSal()){t.src=F.src||'';t.sitems=F.sitems.filter(x=>x.n).map(x=>({n:x.n,a:x.a}));learnSal(t);}
@@ -1699,7 +1711,7 @@ async function saveForm(again){
   if(!F.id&&F.rep){S.recurring.push({id:uid(),book:t.book,type:t.type,name:t.note,amt,cat:t.cat,acc:t.acc,to:t.to,fee:t.fee||0,member:t.member||'',tags:[...t.tags],rule:F.rep,start:F.date,end:'',byCount:false,count:0,adj:'none',n:1});runRecurring();}
   ui.month=t.date.slice(0,7);ui.sel=t.date;
   save();
-  if(again){Object.assign(F,{amt:'',fee:'',note:'',tags:[],ph:[],delPh:[],kt:'amt',kp:true,rep:''});pageDraw();render();}
+  if(again){Object.assign(F,{amt:'',fee:'',pts:0,note:'',tags:[],ph:[],delPh:[],kt:'amt',kp:true,rep:''});pageDraw();render();}
   else{closeForm();render();}
 }
 const PGACT={
@@ -1753,7 +1765,7 @@ const PGACT={
     const p=e.target.closest('[data-p]');if(p&&PGACT[p.dataset.p])PGACT[p.dataset.p](p);
   });
   pg.addEventListener('input',e=>{const k=e.target.dataset.pf;if(!k||!F)return;
-    if(k==='note')F.note=e.target.value;else if(k==='rname')F.name=e.target.value;else if(k==='ncname'){F.nc.name=e.target.value;if(F.nc.err){F.nc.err=false;const x=document.querySelector('.ncrow .x');if(x)x.remove();}}else if(k==='q'){F.q=e.target.value;$('#pgList').innerHTML=listHtml();}});
+    if(k==='note')F.note=e.target.value;else if(k==='rname')F.name=e.target.value;else if(k==='pts'){let v=Math.floor(parseFloat(e.target.value)||0);const m=ptsMax();if(v>m){v=m;e.target.value=v;}F.pts=v;const h=document.getElementById('ptsh');if(h)h.textContent=ptsHint();}else if(k==='ncname'){F.nc.name=e.target.value;if(F.nc.err){F.nc.err=false;const x=document.querySelector('.ncrow .x');if(x)x.remove();}}else if(k==='q'){F.q=e.target.value;$('#pgList').innerHTML=listHtml();}});
   pg.addEventListener('change',e=>{const k=e.target.dataset.pf;if(!k||!F)return;
     if(k==='paydate'){if(e.target.value){F.pay=e.target.value;F.payAuto=false;pageDraw();}}else if(k==='date'){if(e.target.value){F.date=e.target.value;if(F.payAuto)F.pay=F.date;pageDraw();}}else if(k==='rep')F.rep=e.target.value;else if(k==='rcount'){F.byCount=e.target.checked;pageDraw();}});
   pg.addEventListener('focusin',e=>{if(F&&e.target.dataset.pf==='note'){F.kp=false;pg.classList.remove('kp-on');}});
@@ -1781,7 +1793,7 @@ const act={
   mprev(){ui.month=mShift(ui.month,-1);if(!ui.sel.startsWith(ui.month))ui.sel=ui.month+'-01';render();},
   mnext(){ui.month=mShift(ui.month,1);if(!ui.sel.startsWith(ui.month))ui.sel=ui.month+'-01';render();},
   add(){openForm();},
-  edit(el){const t=S.tx.find(x=>x.id===el.dataset.id);if(t)openForm(Object.assign({},t,{amt:String(t.amt),fee:t.fee?String(t.fee):''}));},
+  edit(el){const t=S.tx.find(x=>x.id===el.dataset.id);if(t)openForm(Object.assign({},t,{amt:String(t.pts?t.pts.o:t.amt),pts:t.pts?t.pts.n:0,fee:t.fee?String(t.fee):''}));},
   qtoggle(){openSMenu();},smx(){openSearch('x');},smt(){openSearch('t');},smr(){openSearch('r');},smsort(){ui.asc=!ui.asc;render();},
   selday(el){ui.sel=el.dataset.d;if(!ui.sel.startsWith(ui.month))ui.month=ui.sel.slice(0,7);render();},
   view(el){ui.view=el.dataset.v;render();},
