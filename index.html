@@ -396,6 +396,7 @@ function seed(){
 }
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.books)return s;}catch(e){}return seed();}
 let S=load();
+if(S.cats&&S.cats.e&&!S.cats.e.some(x=>x.name==='日常用品')){const k=S.cats.e.findIndex(x=>x.name==='購物');S.cats.e.splice(k>=0?k+1:S.cats.e.length,0,{id:uid(),name:'日常用品',icon:'🧴'});try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 if(S.cats&&S.cats.e&&!S.cats.e.some(x=>x.name==='電費')){const k=S.cats.e.findIndex(x=>x.name==='居家');S.cats.e.splice(k>=0?k+1:S.cats.e.length,0,{id:uid(),name:'電費',icon:'💡'});try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){alert('儲存失敗，裝置空間可能不足');}};
 const today=()=>ymd(new Date());
@@ -1265,7 +1266,7 @@ const eatDB=()=>(S.eat=S.eat||{rests:[],gen:[]});
 const isFood=()=>F&&F.mode!=='rec'&&F.type==='e'&&S.cats.e.find(x=>x.id===F.cat)?.name==='餐飲';
 const dishList=()=>{const d=eatDB();if(F.rest){const r=d.rests.find(x=>x.name===F.rest);return r?r.dishes:[];}return d.gen;};
 function tripRows(){
-  if(!isTrip())return '';
+  if(!isTrip()||isDaily())return '';
   const d=new Date((F.pay||F.date)+'T00:00:00');
   return `<label class="pr paydt"><span class="pi">📅</span><span class="pl">支出日期</span><span class="pv">${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日週${W[d.getDay()]}</span><input type="date" data-pf="paydate" value="${F.pay||F.date}"></label>`;
 }
@@ -1427,8 +1428,11 @@ function salSheet(){
   });
 }
 /* ---------- 旅遊：旅遊明細 ---------- */
-const tripDB=()=>(S.trip=S.trip||{places:[],gen:[]});
-const isTrip=()=>F&&F.mode!=='rec'&&F.type==='e'&&S.cats.e.find(x=>x.id===F.cat)?.name==='旅遊';
+const tripDB=()=>isDaily()?(S.daily=S.daily||{places:[],gen:[]}):(S.trip=S.trip||{places:[],gen:[]});
+const tripCat=()=>S.cats.e.find(x=>x.id===F.cat)?.name;
+const isTrip=()=>F&&F.mode!=='rec'&&F.type==='e'&&['旅遊','日常用品'].includes(tripCat());
+const isDaily=()=>isTrip()&&tripCat()==='日常用品';
+const TL=()=>isDaily()?{h:'日常用品明細',pl:'購買地點',ph:'商店或購買地點',it:'用品',iph:'輸入用品名稱',def:'日常用品',empty:'尚未加入用品',clr:'清空用品'}:{h:'旅遊明細',pl:'旅遊地',ph:'旅遊地點說明',it:'活動',iph:'輸入活動或項目名稱',def:'旅遊花費',empty:'尚未加入活動',clr:'清空活動'};
 const tripList=()=>{const d=tripDB();if(F.place){const r=d.places.find(x=>x.name===F.place);return r?r.items:[];}return d.gen;};
 function learnTrip(t){
   const items=t.titems||[];if(!t.place&&!items.length)return;const d=tripDB();let r=null;
@@ -1437,14 +1441,14 @@ function learnTrip(t){
 }
 function fixTrip(){
   if(!isTrip())return;F.titems=F.titems||[];
-  if(!F.titems.length&&calc(F.amt)>0)F.titems=[{n:'旅遊花費',q:1,p:calc(F.amt)}];
+  if(!F.titems.length&&calc(F.amt)>0)F.titems=[{n:TL().def,q:1,p:calc(F.amt)}];
   const t=itemsTotal(F.titems);F.amt=t>0?String(Math.round(t*100)/100):'';
 }
 function tripCard(){
   if(!isTrip()||(!F.place&&!(F.titems||[]).length))return '';
   const it=(F.titems||[]).map(x=>`<div class="fc-r"><span class="fc-n">${esc(x.n)}</span><span class="fc-q">×${x.q}</span><span class="fc-p">${money(x.p)}</span><span class="fc-s">${money(x.q*x.p)}</span></div>`).join('');
-  return `<div class="fcard" data-p="trip"><div class="fc-h"><span>旅遊地</span><b>${F.place?esc(F.place):'未填寫'}</b></div>
-  <div class="fc-t">旅遊明細</div>${it||'<div class="fc-r" style="color:var(--sub)">尚未加入活動</div>'}
+  return `<div class="fcard" data-p="trip"><div class="fc-h"><span>${TL().pl}</span><b>${F.place?esc(F.place):'未填寫'}</b></div>
+  <div class="fc-t">${TL().h}</div>${it||`<div class="fc-r" style="color:var(--sub)">${TL().empty}</div>`}
   <div class="fc-f"><span>金額</span><b>${money(itemsTotal(F.titems))}</b></div></div>`;
 }
 function tripSheet(){
@@ -1459,14 +1463,14 @@ function tripSheet(){
     const its=L.map((x,i)=>({...x,i})).filter(x=>x.n.toLowerCase().includes(k)).sort((a,b)=>rank(a.n,k)-rank(b.n,k));
     return (!L.some(x=>x.n.toLowerCase()===k)?`<div class="li" style="color:var(--sub)"><span style="flex:1">新增「${esc(q.trim())}」：點其他位置即可加入</span></div>`:'')
      +its.map(x=>`<div class="li"><span data-k="pick" data-i="${x.i}" style="flex:1;padding:8px 0">${esc(x.n)}</span><small>${x.p?money(x.p):''}</small><button class="rdel" data-k="del" data-i="${x.i}">✕</button></div>`).join('');};
-  sheet(`<h3>旅遊明細</h3>
-    <div class="frow"><span>旅遊地：</span><input id="plin" class="eatin" placeholder="旅遊地點說明" autocomplete="off" value="${esc(F.place)}"></div>
+  sheet(`<h3>${TL().h}</h3>
+    <div class="frow"><span>${TL().pl}：</span><input id="plin" class="eatin" placeholder="${TL().ph}" autocomplete="off" value="${esc(F.place)}"></div>
     <div id="pll">${placeHtml('')}</div>
     <div id="ordl">${ordHtml()}</div>
     <div class="tot">總計 <b id="otot">${money(itemsTotal(F.titems))}</b></div>
-    <div class="frow"><span>活動：</span><input id="eatin" class="eatin" placeholder="輸入活動或項目名稱" autocomplete="off"></div>
+    <div class="frow"><span>${TL().it}：</span><input id="eatin" class="eatin" placeholder="${TL().iph}" autocomplete="off"></div>
     <div id="eatlist">${savedHtml('')}</div>
-    <button class="btn" data-k="ok">完成</button><button class="btn ghost" data-k="clr">清空活動</button>`,el=>{
+    <button class="btn" data-k="ok">完成</button><button class="btn ghost" data-k="clr">${TL().clr}</button>`,el=>{
     const inp=el.querySelector('#eatin'),lst=el.querySelector('#eatlist'),ol=el.querySelector('#ordl'),pin=el.querySelector('#plin'),pl=el.querySelector('#pll');let down=null;
     const addItem=(n,p)=>{const f=F.titems.find(x=>x.n===n);if(f)f.q++;else F.titems.push({n,q:1,p:p||0});};
     const redraw=()=>{ol.innerHTML=ordHtml();el.querySelector('#otot').textContent=money(itemsTotal(F.titems));lst.innerHTML=savedHtml(inp.value);pl.innerHTML=placeHtml(pin.value);sync();};
@@ -1745,7 +1749,7 @@ async function saveForm(again){
   delete t.pay;
   if(pu>0)t.pts={a:ptsAcc().id,n:pu,o:amt0};
   if(isTransit()){t.vehicle=F.vehicle||'';t.legs=F.legs.filter(x=>x.f||x.t||x.p).map(x=>({...x}));t.lsum=legSummary(t.legs);learnTransit(t);}
-  if(isTrip()){if(F.pay&&F.pay!==F.date)t.pay=F.pay;t.place=F.place||'';t.titems=F.titems.filter(x=>x.n).map(x=>({...x}));t.tsum=dishSummary(t.titems);learnTrip(t);}
+  if(isTrip()){if(!isDaily()&&F.pay&&F.pay!==F.date)t.pay=F.pay;t.place=F.place||'';t.titems=F.titems.filter(x=>x.n).map(x=>({...x}));t.tsum=dishSummary(t.titems);learnTrip(t);}
   if(isSal()){t.src=F.src||'';t.sitems=F.sitems.filter(x=>x.n).map(x=>({n:x.n,a:x.a}));learnSal(t);}
   if(isElec()&&F.elec&&(F.elec.kwh||F.elec.bill||F.elec.flow||F.elec.pub))t.elec={...F.elec};
   if(isFood()){t.meal=F.meal||'';t.rest=F.rest||'';t.dish=dishSummary(F.items)||F.dish||'';t.items=F.items.filter(x=>x.n).map(x=>({...x}));if(+F.svc>0)t.svc=+F.svc;else delete t.svc;learnEat(t);}
