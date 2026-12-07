@@ -1277,7 +1277,7 @@ const ptsHint=()=>{const pa=ptsAcc();if(!pa)return '尚未建立點數帳戶（�
   return u?`折抵 ${u} 點（符合項目 30%，無條件捨去）｜點數帳戶：${pa.name}｜折抵後刷卡 ${money((calc(F.amt)||0)-u)}`:`折抵上限 30%｜點數帳戶：${pa.name}`;};
 const ptsRows=()=>{if(!isTS())return '';
   const val=ptsItems()?`<span class="pv" data-p="dish">${ptsUse()?ptsUse()+' 點 ›':'選擇折抵項目 ›'}</span>`:`<label class="tg"><input type="checkbox" data-pf="ptson" ${F.ptsOn?'checked':''}><i></i></label>`;
-  return `<div class="pr"><span class="pi">🎯</span><span class="pl">點數折抵</span>${val}</div><div class="ptsh" id="ptsh">${esc(ptsHint())}</div>`;};
+  return `<div class="pr"><span class="pi">🎯</span><span class="pl">點數折抵</span>${val}</div>`;};
 function foodRows(){
   if(!isFood())return '';
   return `<div class="pr meals"><span class="pi">🕘</span><span class="pl">餐別</span>${MEALS.map(m=>`<button class="mchip ${F.meal===m?'on':''}" data-p="meal" data-v="${m}">${m}</button>`).join('')}</div>`;
@@ -1554,7 +1554,6 @@ async function dishSheet(){
     <div class="frow"><span>餐廳：</span><input id="restin" class="eatin" placeholder="輸入餐廳名稱" autocomplete="off" value="${esc(F.rest)}"></div>
     <div id="restl">${restHtml('')}</div>
     <div class="frow"><span>服務費：</span><label class="tg"><input type="checkbox" id="svcon" ${+F.svc>0?'checked':''}><i></i></label><input id="svcp" class="eatin" style="max-width:80px;${+F.svc>0?'':'display:none'}" inputmode="decimal" placeholder="10" value="${+F.svc>0?+F.svc:''}"><span id="svcu" style="${+F.svc>0?'':'display:none'}">%</span></div>
-    ${isTS()?`<div class="frow"><span>點數折抵：</span><label class="tg"><input type="checkbox" id="ptson" ${F.ptsOn?'checked':''}><i></i></label></div>`:''}
     <div class="fc-t" style="margin:10px 0 2px">菜單（點 ＋ 選擇數量，價錢可直接修改）</div>
     <div id="menul">${menuHtml('')}</div>
     <div class="tot" id="svcl" style="font-size:14px;color:var(--sub)">${svcFee()?'小計 '+money(itemsTotal(F.items))+'　服務費 '+money(svcFee()):''}</div>
@@ -1570,11 +1569,9 @@ async function dishSheet(){
     const svShow=()=>{const on=+F.svc>0||svon.checked;svp.style.display=svu.style.display=on?'':'none';};
     const svSave=()=>{const r0=d.rests.find(x=>x.name===F.rest);if(r0){if(+F.svc>0)r0.svc=+F.svc;else delete r0.svc;save();}};
     const svLoad=()=>{const r0=d.rests.find(x=>x.name===F.rest);F.svc=r0&&r0.svc?r0.svc:0;svon.checked=F.svc>0;svp.value=F.svc>0?F.svc:'';svShow();};
-    const pton=el.querySelector('#ptson');
-    if(pton)pton.addEventListener('change',()=>{F.ptsOn=pton.checked;redraw();});
     svon.addEventListener('change',()=>{if(svon.checked){F.svc=+svp.value>0?+svp.value:10;svp.value=F.svc;}else{F.svc=0;}svShow();svSave();redraw();});
     svp.addEventListener('input',()=>{F.svc=Math.max(0,Math.min(100,parseFloat(svp.value)||0));svSave();redraw();});
-    const redraw=()=>{const ph=el.querySelector('#ptshs');if(ph)ph.textContent=ptsHint();ml.innerHTML=menuHtml(inp.value);total();rl.innerHTML=restHtml(rin.value);sync();};
+    const redraw=()=>{ml.innerHTML=menuHtml(inp.value);total();rl.innerHTML=restHtml(rin.value);sync();};
     const nm=t=>decodeURIComponent(t.dataset.n);
     const commitRest=()=>{const v=rin.value.trim();if(v===F.rest)return;
       if(v&&!d.rests.some(r=>r.name===v)){d.rests.push({id:uid(),name:v,dishes:[]});save();}
