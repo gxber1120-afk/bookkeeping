@@ -1554,7 +1554,7 @@ async function dishSheet(){
     <div class="frow"><span>餐廳：</span><input id="restin" class="eatin" placeholder="輸入餐廳名稱" autocomplete="off" value="${esc(F.rest)}"></div>
     <div id="restl">${restHtml('')}</div>
     <div class="frow"><span>服務費：</span><label class="tg"><input type="checkbox" id="svcon" ${+F.svc>0?'checked':''}><i></i></label><input id="svcp" class="eatin" style="max-width:80px;${+F.svc>0?'':'display:none'}" inputmode="decimal" placeholder="10" value="${+F.svc>0?+F.svc:''}"><span id="svcu" style="${+F.svc>0?'':'display:none'}">%</span></div>
-    ${isTS()?`<div class="frow"><span>點數折抵：</span><label class="tg"><input type="checkbox" id="ptson" ${F.ptsOn?'checked':''}><i></i></label></div><div class="ptsh" id="ptshs" style="padding:0 0 4px">${esc(ptsHint())}</div>`:''}
+    ${isTS()?`<div class="frow"><span>點數折抵：</span><label class="tg"><input type="checkbox" id="ptson" ${F.ptsOn?'checked':''}><i></i></label></div>`:''}
     <div class="fc-t" style="margin:10px 0 2px">菜單（點 ＋ 選擇數量，價錢可直接修改）</div>
     <div id="menul">${menuHtml('')}</div>
     <div class="tot" id="svcl" style="font-size:14px;color:var(--sub)">${svcFee()?'小計 '+money(itemsTotal(F.items))+'　服務費 '+money(svcFee()):''}</div>
