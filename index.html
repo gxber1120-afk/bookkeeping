@@ -396,6 +396,7 @@ function seed(){
 }
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.books)return s;}catch(e){}return seed();}
 let S=load();
+if(S.cats&&S.cats.e&&!S.cats.e.some(x=>x.name==='電費')){const k=S.cats.e.findIndex(x=>x.name==='居家');S.cats.e.splice(k>=0?k+1:S.cats.e.length,0,{id:uid(),name:'電費',icon:'💡'});try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){alert('儲存失敗，裝置空間可能不足');}};
 const today=()=>ymd(new Date());
 let ui={view:'cal',tab:'home',month:today().slice(0,7),sel:today(),q:'',qOn:false,rtype:'e'};
@@ -864,10 +865,12 @@ function matchT(t,q){
   return [t.note,c,t.member,accName(t.acc),(t.tags||[]).join(' '),String(t.amt)].join(' ').toLowerCase().includes(q);
 }
 function ptsExp(a,bal){
-  const l=(a.exp||[]).filter(x=>x.d&&+x.p>0).sort((x,y)=>x.d.localeCompare(y.d));if(!l.length)return '';
-  const td=today();let cum=0,live=bal;l.forEach(x=>{if(x.d<td)live-=+x.p;});
-  const rows=l.map(x=>{cum+=+x.p;const gone=x.d<td,left=Math.max(0,bal-cum);
-    return `<div class="gr" style="${gone?'opacity:.5':''}"><div class="gl"><div>${x.d}${gone?'（已到期）':''}</div><div>到期:<span class="e">${money(+x.p)}</span></div></div><div class="gb2"><div>到期後剩餘:<span class="${left>0?'i':''}">${money(left)}</span></div></div></div>`;}).join('');
+  const l=(a.exp||[]).filter(x=>x.d&&+x.p>0).map(x=>({...x})).sort((x,y)=>x.d.localeCompare(y.d));if(!l.length)return '';
+  const td=today();let cum=0,live=bal,use=Math.max(0,(+a.init||0)-bal);
+  l.forEach(x=>{const q=Math.min(use,+x.p);use-=q;x.r=(+x.p)-q;});
+  l.forEach(x=>{if(x.d<td)live-=x.r;});
+  const rows=l.map(x=>{cum+=x.r;const gone=x.d<td,left=Math.max(0,bal-cum);
+    return `<div class="gr" style="${gone?'opacity:.5':''}"><div class="gl"><div>${x.d}${gone?'（已到期）':''}</div><div>到期:<span class="e">${money(x.r)}</span>${x.r!==+x.p?`<small style="color:var(--sub)">（原${money(+x.p)}）</small>`:''}</div></div><div class="gb2"><div>到期後剩餘:<span class="${left>0?'i':''}">${money(left)}</span></div></div></div>`;}).join('');
   return `<div class="gh">點數到期（目前有效：${money(Math.max(0,live))}）</div>${rows}`;
 }
 function aSum(a){
@@ -1321,6 +1324,41 @@ function foodCard(){
 /* ---------- 收入：薪資明細 ---------- */
 const salDB=()=>(S.sal=S.sal||{srcs:[],gen:[]});
 const isSal=()=>F&&F.mode!=='rec'&&F.type==='i'&&S.cats.i.find(x=>x.id===F.cat)?.name==='薪資';
+/* ---------- 電費明細 ---------- */
+const isElec=()=>F&&F.mode!=='rec'&&F.type==='e'&&S.cats.e.find(x=>x.id===F.cat)?.name==='電費';
+const elecDef=()=>{try{return JSON.parse(localStorage.getItem('mdj_elec_def')||'{}');}catch(e){return {};}};
+const elecRows=()=>isElec()?`<div class="pr" data-p="elec"><span class="pi">💡</span><span class="pl">電費明細</span><span class="pv">${F.elec&&(F.elec.kwh||F.elec.bill)?'已填寫 ›':'填寫繳費單 ›'}</span></div>`:'';
+const elecFee=e=>Math.round(((+e.flow||0)+(+e.pub||0))*100)/100;
+function elecCard(){
+  const e=F.elec;if(!isElec()||!e||!(e.kwh||e.bill||e.flow||e.pub))return '';
+  const L=(a,b)=>b?`<div class="fc-r"><span class="fc-n">${a}</span><span class="fc-s" style="max-width:62%;text-align:right">${esc(String(b))}</span></div>`:'';
+  return `<div class="fcard" data-p="elec"><div class="fc-h"><span>繳費單</span><b>${esc(e.bill||'未填寫')}</b></div>
+  <div class="fc-t">電費明細</div>
+  ${L('計費期',(e.ps||e.pe)?(e.ps||'').replace(/-/g,'/')+'-'+(e.pe||'').replace(/-/g,'/'):'')}${L('電號',e.no)}${L('用戶名',e.user)}
+  ${L('使用度數',e.kwh?e.kwh+' 度（kWh）':'')}${L('流動費',e.flow?money(+e.flow):'')}${L('公共設施費',e.pub?money(+e.pub):'')}${L('繳費平台',e.plat)}
+  <div class="fc-f"><span>金額</span><b>${money(calc(F.amt)||0)}</b></div></div>`;
+}
+function elecSheet(){
+  const df=elecDef(),e=F.elec=F.elec||{};
+  if(e.bill===undefined)e.bill=(+F.date.slice(5,7))+'月份';
+  if(e.no===undefined)e.no=df.no||'';if(e.user===undefined)e.user=df.user||'';if(e.plat===undefined)e.plat=df.plat||'';
+  const f=(k,l,ph,ty,im)=>`<div class="frow"><span>${l}：</span><input class="eatin" data-e="${k}" ${ty?`type="${ty}"`:''} ${im?`inputmode="${im}"`:''} placeholder="${ph||''}" value="${esc(e[k]||'')}" autocomplete="off"></div>`;
+  sheet(`<h3>電費明細</h3>
+    ${f('bill','繳費單','例：11月份')}
+    <div class="frow"><span>計費期：</span><input class="eatin" type="date" data-e="ps" value="${esc(e.ps||'')}" style="min-width:0;font-size:13px;padding:0"><span>-</span><input class="eatin" type="date" data-e="pe" value="${esc(e.pe||'')}" style="min-width:0;font-size:13px;padding:0"></div>
+    ${f('no','電號','')}${f('user','用戶名','')}
+    ${f('kwh','使用度數','度（kWh）','','decimal')}${f('flow','流動費','','','decimal')}${f('pub','公共設施費','','','decimal')}
+    <div class="tot" id="etot">應繳合計（流動費＋公共設施費） <b>${money(elecFee(e))}</b></div>
+    ${f('plat','繳費平台','例：台灣行動支付')}
+    <button class="btn" data-k="ok">完成</button><button class="btn ghost" data-k="clr">清空</button>`,el=>{
+    el.addEventListener('input',ev=>{const k=ev.target.dataset.e;if(!k)return;e[k]=ev.target.value;if(k==='flow'||k==='pub')el.querySelector('#etot b').textContent=money(elecFee(e));});
+    el.onclick=ev=>{const t=ev.target.closest('[data-k]');if(!t)return;
+      if(t.dataset.k==='ok'){const fee=elecFee(e);if(fee>0)F.amt=String(Math.round(fee));
+        try{localStorage.setItem('mdj_elec_def',JSON.stringify({no:e.no||'',user:e.user||'',plat:e.plat||''}));}catch(x){}
+        F.kp=false;closeSheet();pageDraw();}
+      else if(t.dataset.k==='clr'){F.elec=null;closeSheet();pageDraw();}};
+  });
+}
 const isLock=()=>isFood()||isSal()||isTrip()||isTransit();
 const DEDUCT=/勞保|健保|福利金/;
 const salTotal=a=>(a||[]).reduce((s,x)=>s+(+x.a||0),0);
@@ -1663,12 +1701,12 @@ function pageDraw(){
     ${amtRow('🪙','金額','v-amt','amt','amt')}
     ${F.type==='t'
       ? row('🏦','轉出帳戶',esc(accName(F.acc)),'acc')+row('🏦','轉入帳戶',esc(accName(F.to)),'to')+amtRow('💸','手續費','v-fee','fee','fee')
-      : row(c?c.icon:'❓','類別',esc(c?c.name:'未分類'),'cat',bl!==null?'預算餘額:'+money(bl):'')+row('💳','帳戶',esc(accName(F.acc)),'acc')+row('👤','成員',esc(F.member||'自己'),'member')+ptsRows()+foodRows()+tripRows()}
+      : row(c?c.icon:'❓','類別',esc(c?c.name:'未分類'),'cat',bl!==null?'預算餘額:'+money(bl):'')+row('💳','帳戶',esc(accName(F.acc)),'acc')+row('👤','成員',esc(F.member||'自己'),'member')+ptsRows()+elecRows()+foodRows()+tripRows()}
     <div style="height:14px"></div>
     <div class="pr d" data-p="tags"><span class="pl" style="${F.tags.length?'color:var(--tx)':''}">${F.tags.length?F.tags.map(x=>'#'+esc(x)).join(' '):'標籤'}</span><span class="pi">🏷️</span></div>
     <div class="pr d" data-p="photo"><span class="pl">收據照片最多3張</span><span class="pi">📷</span></div>
     ${F.ph.length?`<div class="thumbs">${F.ph.map((p,i)=>`<div class="th" data-p="viewph" data-i="${i}">${p.url?`<img src="${p.url}" alt="">`:'…'}</div>`).join('')}</div>`:''}
-    ${foodCard()}${salCard()}${tripCard()}${transitCard()}
+    ${foodCard()}${salCard()}${tripCard()}${transitCard()}${elecCard()}
     <textarea class="note" data-pf="note" placeholder="寫點備註吧...">${esc(F.note)}</textarea>
     ${F.id?'':`<label class="pr d"><span class="pl" style="color:var(--tx)">重複</span><select data-pf="rep"><option value="">不重複</option>${Object.entries(FREQ).map(([k,v])=>`<option value="${k}" ${F.rep===k?'selected':''}>${v}</option>`).join('')}</select></label>`}
     <div style="height:30px"></div></div>
@@ -1709,20 +1747,21 @@ async function saveForm(again){
   if(isTransit()){t.vehicle=F.vehicle||'';t.legs=F.legs.filter(x=>x.f||x.t||x.p).map(x=>({...x}));t.lsum=legSummary(t.legs);learnTransit(t);}
   if(isTrip()){if(F.pay&&F.pay!==F.date)t.pay=F.pay;t.place=F.place||'';t.titems=F.titems.filter(x=>x.n).map(x=>({...x}));t.tsum=dishSummary(t.titems);learnTrip(t);}
   if(isSal()){t.src=F.src||'';t.sitems=F.sitems.filter(x=>x.n).map(x=>({n:x.n,a:x.a}));learnSal(t);}
+  if(isElec()&&F.elec&&(F.elec.kwh||F.elec.bill||F.elec.flow||F.elec.pub))t.elec={...F.elec};
   if(isFood()){t.meal=F.meal||'';t.rest=F.rest||'';t.dish=dishSummary(F.items)||F.dish||'';t.items=F.items.filter(x=>x.n).map(x=>({...x}));if(+F.svc>0)t.svc=+F.svc;else delete t.svc;learnEat(t);}
   try{for(const p of F.ph)if(p.n&&p.url)await idb.put(p.id,p.url);for(const id of F.delPh)await idb.del(id);}catch(e){alert('照片儲存失敗，這筆記錄仍會儲存');t.photos=[];}
   if(old)S.tx[S.tx.findIndex(x=>x.id===t.id)]=t;else S.tx.push(t);
   if(!F.id&&F.rep){S.recurring.push({id:uid(),book:t.book,type:t.type,name:t.note,amt,cat:t.cat,acc:t.acc,to:t.to,fee:t.fee||0,member:t.member||'',tags:[...t.tags],rule:F.rep,start:F.date,end:'',byCount:false,count:0,adj:'none',n:1});runRecurring();}
   ui.month=t.date.slice(0,7);ui.sel=t.date;
   save();
-  if(again){Object.assign(F,{amt:'',fee:'',ptsOn:false,note:'',tags:[],ph:[],delPh:[],kt:'amt',kp:true,rep:''});pageDraw();render();}
+  if(again){Object.assign(F,{amt:'',fee:'',elec:null,ptsOn:false,note:'',tags:[],ph:[],delPh:[],kt:'amt',kp:true,rep:''});pageDraw();render();}
   else{closeForm();render();}
 }
 const PGACT={
   close(){if(F.mode!=='rec'&&(F.amt||F.note)&&!F.id&&!confirm('放棄這筆記錄？'))return;closeForm();},
   back(){F.page='main';F.q='';F.cedit=false;pageDraw();},
   type(el){F.type=el.dataset.v;F.cat='';F.kt='amt';fixFood();fixSal();fixTrip();fixTransit();pageDraw();},
-  sal(){salSheet();},trip(){tripSheet();},transit(){transitSheet();},
+  sal(){salSheet();},elec(){elecSheet();},trip(){tripSheet();},transit(){transitSheet();},
   amt(){if(isLock()){document.activeElement&&document.activeElement.blur();isFood()?dishSheet():isSal()?salSheet():isTrip()?tripSheet():transitSheet();return;}F.kt='amt';F.kp=true;document.activeElement&&document.activeElement.blur();pageDraw();},
   fee(){F.kt='fee';F.kp=true;pageDraw();},
   done(){F[F.kt]=F[F.kt]?String(calc(F[F.kt])||''):'';F.kp=false;pageDraw();},
