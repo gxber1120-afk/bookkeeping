@@ -1296,6 +1296,8 @@ function learnEat(t){
 }
 const itemsTotal=a=>(a||[]).reduce((s,x)=>s+(+x.q||0)*(+x.p||0),0);
 const svcFee=()=>{const p=+F.svc||0;return p>0?Math.round(itemsTotal(F.items)*p/100):0;};
+const telHref=t=>'tel:'+String(t||'').replace(/[^\d+#*,]/g,'');
+const restTel=()=>{const r0=(eatDB().rests||[]).find(x=>x.name===F.rest);return r0&&r0.tel||'';};
 const isCVS=()=>/7[-\s]?(11|eleven)|統一超商|全家|family\s?mart/i.test(F.rest||'');
 const discAmt=()=>{const d=+F.disc;if(!isCVS()||!(d>0&&d<10))return 0;const t=itemsTotal(F.items);return t-Math.round(t*d/10);};
 const foodTotal=()=>itemsTotal(F.items)-discAmt()+svcFee();
@@ -1324,6 +1326,7 @@ function foodCard(){
   loadDishImgs();
   const it=(F.items||[]).map(x=>{const im=dishImgOf(x.n);return `<div class="fc-r">${im?`<span class="fc-img" style="background-image:url('${im}')"></span>`:''}<span class="fc-n">${esc(x.n)}</span><span class="fc-q">×${x.q}</span><span class="fc-p">${money(x.p)}</span><span class="fc-s">${money(x.q*x.p)}</span></div>`;}).join('');
   return `<div class="fcard" data-p="dish"><div class="fc-h"><span>餐廳</span><b>${F.rest?esc(F.rest):'未填寫'}</b></div>
+  ${restTel()?`<div class="fc-r"><span class="fc-n">電話</span><a class="fc-s" href="${telHref(restTel())}" style="color:#34c759;text-decoration:none;max-width:70%;text-align:right">📞 ${esc(restTel())}</a></div>`:''}
   <div class="fc-t">餐點明細</div>${it||'<div class="fc-r" style="color:var(--sub)">尚未加入餐點</div>'}
   ${discAmt()?`<div class="fc-r"><span class="fc-n">${dcLbl(+F.disc)}</span><span class="fc-s">−${money(discAmt())}</span></div>`:''}
   ${svcFee()?`<div class="fc-r"><span class="fc-n">服務費 ${+F.svc}%</span><span class="fc-s">${money(svcFee())}</span></div>`:''}
@@ -1602,6 +1605,7 @@ async function dishSheet(){
   sheet(`<h3>餐點明細</h3>
     <div class="frow"><span>餐廳：</span><input id="restin" class="eatin" placeholder="輸入餐廳名稱" autocomplete="off" value="${esc(F.rest)}"></div>
     <div id="restl">${restHtml('')}</div>
+    <div class="frow"><span>電話：</span><input id="telin" class="eatin" type="tel" inputmode="tel" placeholder="餐廳電話" value="${esc(restTel())}"><a id="telgo" href="${telHref(restTel())}" style="${restTel()?'':'display:none;'}flex:none;padding:6px 12px;border-radius:14px;background:#34c759;color:#000;font-weight:600;text-decoration:none">📞 撥打</a></div>
     <div class="frow"><span>服務費：</span><label class="tg"><input type="checkbox" id="svcon" ${+F.svc>0?'checked':''}><i></i></label><input id="svcp" class="eatin" style="max-width:80px;${+F.svc>0?'':'display:none'}" inputmode="decimal" placeholder="10" value="${+F.svc>0?+F.svc:''}"><span id="svcu" style="${+F.svc>0?'':'display:none'}">%</span></div>
     <div class="fc-t" style="margin:10px 0 2px">菜單（點 ＋ 選擇數量，價錢可直接修改）</div>
     <div id="menul">${menuHtml('')}</div>
@@ -1618,7 +1622,10 @@ async function dishSheet(){
     const svon=el.querySelector('#svcon'),svp=el.querySelector('#svcp'),svu=el.querySelector('#svcu');
     const svShow=()=>{const on=+F.svc>0||svon.checked;svp.style.display=svu.style.display=on?'':'none';};
     const svSave=()=>{const r0=d.rests.find(x=>x.name===F.rest);if(r0){if(+F.svc>0)r0.svc=+F.svc;else delete r0.svc;save();}};
-    const svLoad=()=>{const r0=d.rests.find(x=>x.name===F.rest);F.svc=r0&&r0.svc?r0.svc:0;svon.checked=F.svc>0;svp.value=F.svc>0?F.svc:'';svShow();};
+    const tin=el.querySelector('#telin'),tgo=el.querySelector('#telgo');
+    const telShow=()=>{tgo.href=telHref(tin.value);tgo.style.display=tin.value.trim()?'':'none';};
+    tin.addEventListener('input',()=>{const r0=d.rests.find(x=>x.name===F.rest);if(r0){if(tin.value.trim())r0.tel=tin.value.trim();else delete r0.tel;save();}telShow();});
+    const svLoad=()=>{tin.value=restTel();telShow();const r0=d.rests.find(x=>x.name===F.rest);F.svc=r0&&r0.svc?r0.svc:0;svon.checked=F.svc>0;svp.value=F.svc>0?F.svc:'';svShow();};
     el.addEventListener('input',e=>{if(e.target.id==='dcin'){const v=parseFloat(e.target.value);F.disc=v>0&&v<10?v:0;total();sync();}});
     svon.addEventListener('change',()=>{if(svon.checked){F.svc=+svp.value>0?+svp.value:10;svp.value=F.svc;}else{F.svc=0;}svShow();svSave();redraw();});
     svp.addEventListener('input',()=>{F.svc=Math.max(0,Math.min(100,parseFloat(svp.value)||0));svSave();redraw();});
@@ -1819,6 +1826,7 @@ const PGACT={
     if(!F)return;
     const k=e.target.closest('[data-k]');
     if(k&&F.page==='main'&&pg.contains(k)&&!k.closest('#sheet')){kpress(k.dataset.k);return;}
+    if(e.target.closest('a[href^="tel:"]'))return;
     const p=e.target.closest('[data-p]');if(p&&PGACT[p.dataset.p])PGACT[p.dataset.p](p);
   });
   pg.addEventListener('input',e=>{const k=e.target.dataset.pf;if(!k||!F)return;
