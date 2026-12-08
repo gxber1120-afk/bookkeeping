@@ -1274,7 +1274,7 @@ function tripRows(){
 const isTS=()=>{if(!F||F.mode==='rec'||F.type!=='e')return false;const a=S.accounts.find(x=>x.id===F.acc);return !!(a&&a.type==='credit'&&/台新/.test(a.name));};
 const ptsAcc=()=>{const L=S.accounts.filter(x=>x.type==='points'&&!x.off);return L.find(x=>/台新/.test(x.name))||L[0]||null;};
 const ptsItems=()=>false;
-const ptsElig=()=>ptsItems()?F.items.reduce((a,x)=>a+(x.pd?(+x.q||0)*(+x.p||0):0),0):(F.ptsOn?(isFood()&&(F.items||[]).length?itemsTotal(F.items):(calc(F.amt)||0)):0);
+const ptsElig=()=>ptsItems()?F.items.reduce((a,x)=>a+(x.pd?(+x.q||0)*(+x.p||0):0),0):(F.ptsOn?(calc(F.amt)||0):0);
 const ptsUse=()=>isTS()&&ptsAcc()?Math.floor(ptsElig()*0.3):0;
 const ptsHint=()=>{const pa=ptsAcc();if(!pa)return '尚未建立點數帳戶（帳戶類型選「點數」）';const u=ptsUse();
   if(ptsItems()&&!F.items.some(x=>x.pd))return '請在餐點明細勾選要折抵的項目（折抵上限 30%）';
